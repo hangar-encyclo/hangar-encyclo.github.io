@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://hangar-encyclo.github.io/sitemap.xml
