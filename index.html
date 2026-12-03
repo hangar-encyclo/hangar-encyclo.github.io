@@ -313,6 +313,8 @@ dialog.wide{width:min(1000px,96vw)}
 .vdone{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--bg)}.vdone h3{font-size:24px;margin-bottom:8px}.vdone ul{list-style:none;margin:0;padding:0}.vdone li{padding:8px 0;border-bottom:1px solid var(--line)}.vdone li:last-child{border:0}
 .vdone time{color:var(--hud);font:600 14px 'Barlow Condensed',sans-serif;margin-right:8px}
 @media(max-width:860px){.vtop,.vgrid{grid-template-columns:minmax(0,1fr)}}
+/* véhicules du vote */
+.ccard{position:relative}.ccard .ctag{display:inline-block;margin:6px 0 2px;padding:2px 8px;border-radius:99px;font:600 11px/1.6 "IBM Plex Mono",monospace;background:var(--acc,#58e6a0);color:#06120c}
 /* conformité */
 .paid-only{display:none}html.paid .paid-only{display:inline-flex}
 .ai-note{font-size:13px;color:var(--mute);margin:10px 0 0}
@@ -537,7 +539,7 @@ header.tkhero{background:radial-gradient(ellipse at 72% 58%,rgba(124,245,176,.05
   </div>
 </div></section>
 <section class="band" id="communaute"><div class="wrap">
-  <div class="head rv"><div><h2>Fiches de la communauté</h2><p>Les fiches réalisées chaque mercredi à partir de vos votes, consultables et téléchargeables.</p></div></div>
+  <div class="head rv"><div><h2>Fiches de la communauté</h2><p>Chaque mercredi, le véhicule le plus aimé est ajouté au site : en tête de l'onglet Avions ou Chars, ou ici pour les autres catégories.</p></div></div>
   <p class="ai-note">Ces fiches sont générées automatiquement par une intelligence artificielle (Claude, d'Anthropic) à partir de sources publiques, sans relecture humaine préalable : elles peuvent contenir des erreurs. <button type="button" class="lnk" data-lg="lg-signal">Signaler une erreur</button></p>
   <div class="cards" id="ccards"><p class="empty">Aucune fiche pour l'instant : votez pour le prochain véhicule ci-dessus.</p></div>
 </div></section>
@@ -790,11 +792,17 @@ function setNat(n){nat=n;chips.querySelectorAll('.chip').forEach(c=>c.setAttribu
 chips.addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)setNat(b.dataset.n);});
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 $('#q').addEventListener('input',e=>{q=norm(e.target.value.trim());setView('grid');render();if(q)$('#catalogue').scrollIntoView();});
+/* véhicules ajoutés par le vote du mercredi : affichés en tête de leur onglet */
+const AIRC=['avion','helico'],TNKC=['char','blinde'];
+const commList=cats=>(window.HCOMM||[]).filter(c=>cats.includes(c.cat)).slice().reverse();
+const commCard=c=>`<button class="card rv in ccard" data-comm="${esc(c.id)}"><div class="nat">${FL[c.nat]?`<span class="flags">${flag(c.nat)}</span>`:''}${esc(CNAME[c.nat]||'')}</div><span class="ctag">Nouveau · vote du ${esc(String(c.date||'').slice(8,10)+'/'+String(c.date||'').slice(5,7))}</span><h3>${esc(c.n)}</h3><div class="mk">${c.likes?(+c.likes||0)+' j\'aime au vote':'Fiche de la communauté'}</div><dl><div><dt>Fiche</dt><dd>A4 complète</dd></div><div><dt>Téléchargement</dt><dd>PDF · PNG</dd></div></dl></button>`;
+const commClick=e=>{const b=e.target.closest('[data-comm]');if(!b)return false;const c=(window.HCOMM||[]).find(x=>x.id===b.dataset.comm);if(c)openComm(c);return true;};
 const cards=$('#cards');
 function render(){
   const list=A.filter(a=>(nat==='all'||a.nat===nat)&&(!q||norm([a.n,a.mk,NAT[a.nat],...a.flags.map(f=>CNAME[f])].join(' ')).includes(q)));
-  $('#count').textContent=list.length+(list.length>1?' avions':' avion')+' · '+(nat==='all'?'toutes nations':NAT[nat]);
-  cards.innerHTML=list.length?list.map((a,i)=>`<button class="card rv${a.id===cur?' on':''}" data-id="${a.id}" style="transition-delay:${i*60}ms">
+  const xc=commList(AIRC).filter(c=>(nat==='all'||C2N(c.nat)===nat)&&(!q||norm(c.n+' '+(CNAME[c.nat]||'')).includes(q))),nb=list.length+xc.length;
+  $('#count').textContent=nb+(nb>1?' avions':' avion')+' · '+(nat==='all'?'toutes nations':NAT[nat]);
+  cards.innerHTML=nb?xc.map(commCard).join('')+list.map((a,i)=>`<button class="card rv${a.id===cur?' on':''}" data-id="${a.id}" style="transition-delay:${i*60}ms">
     <div class="nat">${natLine(a)}</div>
     <svg class="sil" viewBox="0 0 356 236" aria-hidden="true">${a.svg}<path class="det" d="${a.det}"/></svg>
     <h3>${esc(a.n)}</h3><div class="mk">${esc(a.mk)}</div>
@@ -802,7 +810,7 @@ function render(){
   cards.querySelectorAll('.rv').forEach(el=>io.observe(el));
 }
 function openDossier(id){cur=id;render();dossier(true);$('#dossier').scrollIntoView();}
-cards.addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openDossier(c.dataset.id);});
+cards.addEventListener('click',e=>{if(commClick(e))return;const c=e.target.closest('.card');if(c)openDossier(c.dataset.id);});
 
 /* ---------- hangar : carte du monde ---------- */
 const ISO={'250':'fr','840':'us','826':'gb','276':'de','380':'it','724':'es','643':'ru','752':'se'};
@@ -1351,15 +1359,16 @@ let tq='',tcur='leclerc-xlr';
 const tcards=$('#tcards'),tdos=$('#tdos');
 function renderTanks(){
   const list=TANKS.filter(a=>!tq||norm([a.n,a.mk,...a.flags.map(f=>CNAME[f])].join(' ')).includes(tq));
-  $('#tcount').textContent=list.length+(list.length>1?' chars':' char')+' · '+new Set(list.map(a=>a.nat)).size+(new Set(list.map(a=>a.nat)).size>1?' nations':' nation');
-  tcards.innerHTML=list.length?list.map((a,i)=>`<button class="card rv${a.id===tcur?' on':''}" data-id="${a.id}" style="transition-delay:${i*60}ms">
+  const xc=commList(TNKC).filter(c=>!tq||norm(c.n+' '+(CNAME[c.nat]||'')).includes(tq)),nb=list.length+xc.length,nn=new Set([...list.map(a=>a.nat),...xc.map(c=>c.nat)]).size;
+  $('#tcount').textContent=nb+(nb>1?' chars':' char')+' · '+nn+(nn>1?' nations':' nation');
+  tcards.innerHTML=nb?xc.map(commCard).join('')+list.map((a,i)=>`<button class="card rv${a.id===tcur?' on':''}" data-id="${a.id}" style="transition-delay:${i*60}ms">
     <div class="nat">${natLine(a)}</div>
     <svg class="sil tk" viewBox="0 0 356 236" aria-hidden="true">${TK_TOP}<path class="det" d="${TK_DET}"/></svg>
     <h3>${esc(a.n)}</h3><div class="mk">${esc(a.mk)}</div>
     <dl><div><dt>Vitesse sur route</dt><dd>${esc(a.v)}</dd></div><div><dt>Version en service</dt><dd>${esc(a.s)}</dd></div></dl></button>`).join(''):'<p class="empty">Aucun char ne correspond. Essayez « Leclerc » ou « France ».</p>';
   tcards.querySelectorAll('.rv').forEach(el=>io.observe(el));
 }
-tcards.addEventListener('click',e=>{const c=e.target.closest('.card');if(c){tcur=c.dataset.id;renderTanks();tankDossier(true);$('#tdossier').scrollIntoView();}});
+tcards.addEventListener('click',e=>{if(commClick(e))return;const c=e.target.closest('.card');if(c){tcur=c.dataset.id;renderTanks();tankDossier(true);$('#tdossier').scrollIntoView();}});
 function tankDossier(lock){
   const a=TANKS.find(t=>t.id===tcur);
   tdos.innerHTML=`<figure class="scene tkscene rv"><svg class="tk" viewBox="-20 -6 396 262" role="img" aria-label="Schéma coté (générique) du ${esc(a.n)} en vue de dessus">${TK_TOP}<path class="det" d="${TK_DET}"/>
@@ -1694,7 +1703,10 @@ async function openComm(c){$('#dlgc').innerHTML=`<h3>${esc(c.n)} — fiche de la
   if(w.clientWidth>=600){const k=w.clientWidth/794;f.style.transform=`scale(${k})`;w.style.height=(1123*k)+'px';}else w.classList.add('scroll1');
   $('#cdl').onclick=()=>openDl({id:c.id,n:c.n},f);}
 (async()=>{try{const r=await fetch('community.json');if(r.ok){const j=await r.json();COMM=(Array.isArray(j)?j:[]).filter(c=>c&&/^[a-z0-9-]{2,40}$/.test(c.id)&&vvalid(c.n));}}catch(e){}
-  if(COMM.length)$('#ccards').innerHTML=COMM.slice().reverse().map(c=>`<button class="card rv in" type="button" data-id="${c.id}"><div class="nat">${esc(VCATS[c.cat]||'Véhicule')} · ${esc(String(c.date||'').slice(0,10))}</div><h3>${esc(c.n)}</h3><div class="mk">${c.likes?(+c.likes||0)+' j\'aime au vote':'Fiche de la communauté'}</div><dl><div><dt>Fiche</dt><dd>A4 complète</dd></div><div><dt>Téléchargement</dt><dd>PDF · PNG</dd></div></dl></button>`).join('');
+  window.HCOMM=COMM;render();renderTanks();
+  const oth=COMM.filter(c=>!AIRC.includes(c.cat)&&!TNKC.includes(c.cat));
+  $('#ccards').innerHTML=oth.length?'':'<p class="note">Les véhicules gagnants du vote rejoignent directement l\'onglet Avions ou Chars, en tête de liste, avec l\'étiquette « Nouveau ».</p>';
+  if(oth.length)$('#ccards').innerHTML=oth.slice().reverse().map(c=>`<button class="card rv in" type="button" data-id="${c.id}"><div class="nat">${esc(VCATS[c.cat]||'Véhicule')} · ${esc(String(c.date||'').slice(0,10))}</div><h3>${esc(c.n)}</h3><div class="mk">${c.likes?(+c.likes||0)+' j\'aime au vote':'Fiche de la communauté'}</div><dl><div><dt>Fiche</dt><dd>A4 complète</dd></div><div><dt>Téléchargement</dt><dd>PDF · PNG</dd></div></dl></button>`).join('');
   $('#ccards').onclick=e=>{const b=e.target.closest('.card');if(b){const c=COMM.find(x=>x.id===b.dataset.id);if(c)openComm(c);}};vrender();})();
 vinit();
 
